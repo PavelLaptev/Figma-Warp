@@ -34,7 +34,7 @@
     font-size: 22px;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.03em;
     color: var(--primary-clr);
   }
 }
@@ -43,6 +43,16 @@
   @include button;
   svg {
     fill: var(--space-clr);
+  }
+  &_secondary {
+    color: var(--primary-clr);
+    background-color: var(--space-clr);
+    &:hover:not(:disabled) {
+      background-color: var(--block-hover);
+    }
+    &:disabled {
+      opacity: 0.3;
+    }
   }
   &_active {
     background-color: var(--space-clr);

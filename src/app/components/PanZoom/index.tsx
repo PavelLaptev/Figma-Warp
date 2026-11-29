@@ -10,6 +10,9 @@ interface Props {
   };
   test?: boolean;
   zoomScale?: number;
+  // Return false for points (in client coordinates) where dragging
+  // shouldn't pan, such as inside the shape.
+  canPanAt?: (clientX: number, clientY: number) => boolean;
 }
 
 interface RefObject {
@@ -26,8 +29,9 @@ const tetsModeStyles = {
 };
 
 const PanZoom = React.forwardRef((props: Props, ref: React.Ref<RefObject>) => {
-  const [spacePressed, setSpacePressed] = React.useState(false);
-  const [mouseKeyIsDown, setMouseKeyIsDown] = React.useState(false);
+  const [isPanning, setIsPanning] = React.useState(false);
+  const [canPanHere, setCanPanHere] = React.useState(false);
+  const lastPointer = React.useRef({ x: 0, y: 0 });
   const [transform, setTransform] = React.useState({
     scale: props.zoomScale,
     x: 0,
@@ -76,26 +80,55 @@ const PanZoom = React.forwardRef((props: Props, ref: React.Ref<RefObject>) => {
     }
   };
 
-  // ON MOUSE MOVE
-  const handleOnMouseMove = (e: any) => {
-    if (spacePressed && mouseKeyIsDown) {
-      if (e.movementX !== 0 || e.movementY > 0) {
-        setTransform(prevState => ({
-          ...transform,
-          x: prevState.x + e.movementX / props.panSpeedRatio,
-          y: prevState.y + e.movementY / props.panSpeedRatio
-        }));
-      }
-    }
+  // DRAG TO PAN
+  // Dragging empty canvas moves the view, following the pointer 1:1.
+  // Control points (marked with data-no-pan) and the points props.canPanAt
+  // rejects, such as the inside of the shape, don't pan.
+  const isPannableAt = (e: React.MouseEvent) =>
+    !(e.target as HTMLElement).closest("[data-no-pan]") &&
+    (!props.canPanAt || props.canPanAt(e.clientX, e.clientY));
+
+  // Show the hand cursor only where dragging will pan.
+  const handleOnMouseMove = (e: React.MouseEvent) => {
+    if (!isPanning) setCanPanHere(isPannableAt(e));
   };
 
-  // ON SPACE PRESSED
-  const handleOnKeyDown = e => {
-    // IF SPACE PRESSED
-    if (e.keyCode === 32) {
-      setSpacePressed(true);
-    }
+  const handleOnMouseDown = (e: React.MouseEvent) => {
+    if (e.button !== 0) return;
+    if (!isPannableAt(e)) return;
 
+    lastPointer.current = { x: e.clientX, y: e.clientY };
+    setIsPanning(true);
+  };
+
+  React.useEffect(() => {
+    if (!isPanning) return;
+
+    const handleMove = (e: MouseEvent) => {
+      const dx = e.clientX - lastPointer.current.x;
+      const dy = e.clientY - lastPointer.current.y;
+      lastPointer.current = { x: e.clientX, y: e.clientY };
+
+      if (dx !== 0 || dy !== 0) {
+        setTransform(prevState => ({
+          ...prevState,
+          x: prevState.x + dx,
+          y: prevState.y + dy
+        }));
+      }
+    };
+    const handleUp = () => setIsPanning(false);
+
+    document.addEventListener("mousemove", handleMove);
+    document.addEventListener("mouseup", handleUp);
+    return () => {
+      document.removeEventListener("mousemove", handleMove);
+      document.removeEventListener("mouseup", handleUp);
+    };
+  }, [isPanning]);
+
+  // ON KEY PRESSED
+  const handleOnKeyDown = e => {
     // PLUS/MINUS KEYS
     let zoomIndex = 0.5;
 
@@ -134,33 +167,8 @@ const PanZoom = React.forwardRef((props: Props, ref: React.Ref<RefObject>) => {
   };
 
   const handleOnKeyUp = () => {
-    setSpacePressed(false);
     returnZoomMinOrMax();
   };
-
-  // ON MOUSE PRESSED
-  const handleOnKeyMouseDown = (e: any) => {
-    if (e.which === 1) {
-      setMouseKeyIsDown(true);
-    }
-  };
-
-  const handleOnKeyMouseUp = (e: any) => {
-    if (e.which === 1) {
-      setMouseKeyIsDown(false);
-    }
-  };
-
-  // USE EFFECT
-  React.useEffect(() => {
-    document.addEventListener("mousedown", handleOnKeyMouseDown, false);
-    document.addEventListener("mouseup", handleOnKeyMouseUp, false);
-
-    return () => {
-      document.removeEventListener("mousedown", handleOnKeyMouseDown, false);
-      document.removeEventListener("mouseup", handleOnKeyMouseUp, false);
-    };
-  });
 
   return (
     <PanZoomprovider.Provider value={transform.scale}>
@@ -176,10 +184,11 @@ const PanZoom = React.forwardRef((props: Props, ref: React.Ref<RefObject>) => {
           background: "var(--canvas-clr)",
           width: "100%",
           height: "100%",
-          cursor: spacePressed ? "grab" : "auto"
+          cursor: isPanning ? "grabbing" : canPanHere ? "grab" : "default"
         }}
         onWheel={handleOnWheel}
         onMouseMove={handleOnMouseMove}
+        onMouseDown={handleOnMouseDown}
         onKeyDown={handleOnKeyDown}
         onKeyUp={handleOnKeyUp}
         tabIndex={0}

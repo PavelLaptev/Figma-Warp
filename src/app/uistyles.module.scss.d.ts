@@ -3,6 +3,7 @@
 interface CssExports {
   button: string;
   button_active: string;
+  button_secondary: string;
   closeButton: string;
   header: string;
   settings: string;

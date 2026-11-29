@@ -5,7 +5,30 @@ import { log } from "../utils";
 ////////////////////////////////////////////////////////////////
 
 // Show UI
-figma.showUI(__html__, { width: 580, height: 480 });
+const DEFAULT_SIZE = { width: 580, height: 480 };
+const MIN_SIZE = { width: 400, height: 320 };
+const SIZE_STORAGE_KEY = "window-size";
+
+figma.showUI(__html__, DEFAULT_SIZE);
+
+const resizeWindow = (width: number, height: number) => {
+  const size = {
+    width: Math.max(MIN_SIZE.width, Math.round(width)),
+    height: Math.max(MIN_SIZE.height, Math.round(height))
+  };
+  figma.ui.resize(size.width, size.height);
+  return size;
+};
+
+// Reopen at the size the window had last time.
+figma.clientStorage
+  .getAsync(SIZE_STORAGE_KEY)
+  .then(size => {
+    if (size && size.width && size.height) {
+      resizeWindow(size.width, size.height);
+    }
+  })
+  .catch(() => {});
 
 ////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////
@@ -226,5 +249,12 @@ figma.ui.onmessage = async msg => {
 
   if (msg.type === "warped-svg") {
     applyWarp(msg.data);
+  }
+
+  if (msg.type === "resize") {
+    const size = resizeWindow(msg.width, msg.height);
+    if (msg.done) {
+      figma.clientStorage.setAsync(SIZE_STORAGE_KEY, size).catch(() => {});
+    }
   }
 };

@@ -1,4 +1,5 @@
 import * as React from "react";
+import { flushSync } from "react-dom";
 import appstyles from "./app.module.scss";
 import uistyles from "./uistyles.module.scss";
 import placeholderSVG from "./assets/placeholderSVG";
@@ -6,10 +7,10 @@ import PanZoom from "./components/PanZoom/";
 import PanZoomprovider from "./components/PanZoom/PanZoomProvider";
 import Warp from "warpjs";
 import {
-  createPointsArray,
-  warpIt,
-  warpReposition,
-  updateControlPath,
+  createMesh,
+  bindMesh,
+  applyMesh,
+  meshPaths,
   sendPaths
 } from "../utils";
 import { gsap } from "gsap";
@@ -17,6 +18,7 @@ import { Draggable } from "gsap/Draggable";
 import ControlDot from "./components/ControlDot";
 import Range from "./components/Range";
 import Toggler from "./components/Toggler";
+import ResizeHandles from "./components/ResizeHandles";
 import shortid from "shortid";
 import packageJson from "../../package.json";
 
@@ -30,9 +32,13 @@ const App = ({}) => {
   const SVGContainerRef = React.useRef(null);
   const SVGElementRef = React.useRef(null);
   const SVGControlPath = React.useRef(null);
+  const SVGMeshLines = React.useRef(null);
   const SVGControlDots = React.useRef(null);
   //
   const panZommRef = React.useRef(null);
+  // The last SVG from Figma and a function that loads it again, for Reset.
+  const lastSVGRef = React.useRef<string | null>(null);
+  const loadSVGRef = React.useRef<(svg: string) => void>(() => {});
 
   ////////////////////////////////////////////////////////////////
   //////////////////////////// STATES ////////////////////////////
@@ -52,37 +58,35 @@ const App = ({}) => {
   const [Interpolation, setInterpolation] = React.useState(1);
   const [darkThemeState, setDarkThemeState] = React.useState(false);
   const [showSettingsState, setShowSettingsState] = React.useState(false);
+  const [isWarped, setIsWarped] = React.useState(false);
 
   ////////////////////////////////////////////////////////////////
   ////////////////////////// USE EFFECT //////////////////////////
   ///////////////////////////////////////////////////////////////
   React.useEffect(() => {
-    // Check if we recieve Figma's SVG
-    onmessage = event => {
-      if (event.data.pluginMessage.type === "svg-from-figma") {
+    // Shows an SVG with a fresh, unwarped grid.
+    const loadSVG = (svg: string) => {
+      let warped = false;
+
+      // Convert sttring to SVG DOM
+      let SVGData = new DOMParser()
+        .parseFromString(svg, "image/svg+xml")
+        .getElementsByTagName("svg")[0];
+
+      ///////////////////////////////////
+
+      const mesh = createMesh(
+        SVGData.width.baseVal.value,
+        SVGData.height.baseVal.value,
+        Number(complexity)
+      );
+
+      // Render the new SVG and dots right away (Reset runs inside a click,
+      // where React would otherwise wait), so the warp below binds to them.
+      // A new key remounts them, dropping any dragged positions.
+      flushSync(() => {
         setAppKey(shortid.generate());
-
-        const isSelectedVectorShape = () => {
-          if (event.data.pluginMessage.event === "error") {
-            return placeholderSVG;
-          } else {
-            return event.data.pluginMessage.data;
-          }
-        };
-
-        // Convert sttring to SVG DOM
-        let SVGData = new DOMParser()
-          .parseFromString(isSelectedVectorShape(), "image/svg+xml")
-          .getElementsByTagName("svg")[0];
-
-        ///////////////////////////////////
-
-        let points = createPointsArray(
-          SVGData.width.baseVal.value,
-          SVGData.height.baseVal.value,
-          Number(complexity)
-        );
-
+        setIsWarped(false);
         setSVGfromFigma({
           htmlString: SVGData.innerHTML,
           viewbox: `0 0 ${SVGData.viewBox.baseVal.width} ${SVGData.viewBox.baseVal.height}`,
@@ -90,63 +94,95 @@ const App = ({}) => {
             width: SVGData.width.baseVal.value,
             height: SVGData.height.baseVal.value
           },
-          points: createPointsArray(
-            SVGData.width.baseVal.value,
-            SVGData.height.baseVal.value,
-            Number(complexity)
-          )
+          // A copy: the mesh's own points change while dragging.
+          points: mesh.points.map(point => [...point])
         });
+      });
 
-        /////////////////////////////////
+      /////////////////////////////////
 
-        const convertInterpolationValue = value => {
-          let numValue = Number(value);
-          if (numValue === 1) {
-            return 500;
-          } else if (numValue === 2) {
-            return 100;
-          } else if (numValue === 3) {
-            return 10;
-          }
-        };
+      const convertInterpolationValue = value => {
+        let numValue = Number(value);
+        if (numValue === 1) {
+          return 500;
+        } else if (numValue === 2) {
+          return 100;
+        } else if (numValue === 3) {
+          return 10;
+        }
+      };
 
-        const warp = new Warp(SVGElementRef.current);
-        warp.interpolate(convertInterpolationValue(Interpolation));
+      const warp = new Warp(SVGElementRef.current);
+      warp.interpolate(convertInterpolationValue(Interpolation));
 
-        warpIt(warp, points);
-        warpReposition(warp, points);
-        updateControlPath(SVGControlPath, points);
+      bindMesh(warp, mesh);
 
-        [...SVGControlDots.current.childNodes].map((item, i) => {
-          Draggable.create(item, {
-            type: "x,y",
-            onDragEnd: function() {
-              this.lockAxis = false;
-            },
-            onDrag: function() {
-              this.lockAxis = this.pointerEvent.shiftKey;
+      const redraw = () => {
+        applyMesh(warp, mesh);
+        const paths = meshPaths(mesh);
+        SVGControlPath.current.setAttribute("d", paths.outline);
+        SVGMeshLines.current.setAttribute("d", paths.inner);
+      };
+      redraw();
 
-              const dragEl = this.target.getBoundingClientRect();
-              const dragElHalfWidth = dragEl.width / 2;
+      // Drag events can fire faster than the screen refreshes, so warp at
+      // most once per frame.
+      let frame: number | null = null;
+      const scheduleRedraw = () => {
+        if (frame !== null) return;
+        frame = requestAnimationFrame(() => {
+          frame = null;
+          redraw();
+        });
+      };
 
-              const dragPointX =
-                (dragEl.x -
-                  SVGContainerRef.current.getBoundingClientRect().left +
-                  dragElHalfWidth) /
-                panZommRef.current.getScale();
-              const dragPointY =
-                (dragEl.y -
-                  SVGContainerRef.current.getBoundingClientRect().top +
-                  dragElHalfWidth) /
-                panZommRef.current.getScale();
+      [...SVGControlDots.current.childNodes].map((item, i) => {
+        Draggable.create(item, {
+          type: "x,y",
+          // Different from the canvas's grab hand, so it's clear the
+          // point can be dragged on its own.
+          cursor: "move",
+          activeCursor: "move",
+          onDragEnd: function() {
+            this.lockAxis = false;
+          },
+          onDrag: function() {
+            this.lockAxis = this.pointerEvent.shiftKey;
 
-              points[i] = [dragPointX, dragPointY];
+            const dragEl = this.target.getBoundingClientRect();
+            const dragElHalfWidth = dragEl.width / 2;
 
-              warpReposition(warp, points);
-              updateControlPath(SVGControlPath, points);
+            const dragPointX =
+              (dragEl.x -
+                SVGContainerRef.current.getBoundingClientRect().left +
+                dragElHalfWidth) /
+              panZommRef.current.getScale();
+            const dragPointY =
+              (dragEl.y -
+                SVGContainerRef.current.getBoundingClientRect().top +
+                dragElHalfWidth) /
+              panZommRef.current.getScale();
+
+            mesh.points[i] = [dragPointX, dragPointY];
+            scheduleRedraw();
+
+            if (!warped) {
+              warped = true;
+              setIsWarped(true);
             }
-          });
+          }
         });
+      });
+    };
+    loadSVGRef.current = loadSVG;
+
+    // Check if we recieve Figma's SVG
+    onmessage = event => {
+      const message = event.data.pluginMessage;
+      if (message.type === "svg-from-figma") {
+        const svg = message.event === "error" ? placeholderSVG : message.data;
+        lastSVGRef.current = svg;
+        loadSVG(svg);
       }
     };
   }, [SVGfromFigma, complexity, Interpolation]);
@@ -172,8 +208,28 @@ const App = ({}) => {
     handleSettingsChanged(e.target.value, setState);
   };
 
+  const resetWarp = () => {
+    if (lastSVGRef.current) loadSVGRef.current(lastSVGRef.current);
+  };
+
   const applyResults = () => {
     sendPaths(SVGElementRef.current);
+  };
+
+  // The canvas pans only when dragged outside the shape's outline (the
+  // polygon through the control points, which follows the warp).
+  const isOutsideShape = (clientX: number, clientY: number) => {
+    const path = SVGControlPath.current as SVGPathElement | null;
+    const svg = path && path.ownerSVGElement;
+    const matrix = path && path.getScreenCTM();
+    if (!path || !svg || !matrix || !path.getAttribute("d")) return true;
+
+    const point = svg.createSVGPoint();
+    point.x = clientX;
+    point.y = clientY;
+    // isPointInFill is missing from TypeScript 3.8's DOM types.
+    const local = point.matrixTransform(matrix.inverse());
+    return !(path as any).isPointInFill(local);
   };
 
   ////////////////////////////////////////////////////////////////
@@ -201,11 +257,11 @@ const App = ({}) => {
             onChange={e => handleComplexity(e, setComplexity)}
             max={5}
             valuesName={[
-              "4 pooints",
-              "8 points",
-              "12 points",
-              "16 points",
-              "20 points"
+              "2×2 grid",
+              "3×3 grid",
+              "4×4 grid",
+              "5×5 grid",
+              "6×6 grid"
             ]}
             label="Complexity"
           />
@@ -226,6 +282,17 @@ const App = ({}) => {
             }}
           />
         </section>
+        <button
+          onClick={resetWarp}
+          disabled={!isWarped}
+          className={`${uistyles.button} ${uistyles.button_secondary}`}
+          style={{
+            marginRight: "6px"
+          }}
+          title="Put the points back where they started"
+        >
+          Reset
+        </button>
         <button
           onClick={applyResults}
           className={uistyles.button}
@@ -272,7 +339,8 @@ const App = ({}) => {
         >
           <UIcontrols />
           <p className={uistyles.version}>v{packageJson.version}</p>
-          <PanZoom ref={panZommRef} zoomScale={scale}>
+          <ResizeHandles />
+          <PanZoom ref={panZommRef} zoomScale={scale} canPanAt={isOutsideShape}>
             <section className={appstyles.view}>
               <div
                 className={appstyles.SVG_wrapper}
@@ -306,6 +374,7 @@ const App = ({}) => {
                 />
 
                 <svg className={appstyles.SVG_controlPath}>
+                  <path ref={SVGMeshLines} className={appstyles.SVG_path} />
                   <path
                     ref={SVGControlPath}
                     id="control-path"
