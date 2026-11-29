@@ -34,7 +34,7 @@
     font-size: 22px;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.03em;
     color: var(--primary-clr);
   }
 }
@@ -44,12 +44,37 @@
   svg {
     fill: var(--space-clr);
   }
+  &_secondary {
+    color: var(--primary-clr);
+    background-color: var(--space-clr);
+    &:hover:not(:disabled) {
+      background-color: var(--block-hover);
+    }
+    &:disabled {
+      opacity: 0.3;
+    }
+  }
   &_active {
     background-color: var(--space-clr);
     svg {
       fill: var(--primary-clr);
     }
   }
+}
+
+.version {
+  position: absolute;
+  z-index: 999;
+  bottom: 6px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  height: 40px;
+  margin: 0;
+  font-size: 10px;
+  color: var(--primary-clr);
+  opacity: 0.4;
+  pointer-events: none;
 }
 
 .settingsIcon {

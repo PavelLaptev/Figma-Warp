@@ -22,6 +22,8 @@
 
 .app {
   position: relative;
+  // Fill the plugin window so the canvas grows when the window is resized.
+  height: 100vh;
 }
 
 ///////////////////////////////

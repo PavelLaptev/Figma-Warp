@@ -1,0 +1,46 @@
+%handle {
+  position: fixed;
+  z-index: 1000;
+  touch-action: none;
+}
+
+.edgeRight {
+  @extend %handle;
+  top: 0;
+  right: 0;
+  width: 8px;
+  height: 100%;
+  cursor: ew-resize;
+}
+
+.edgeBottom {
+  @extend %handle;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 8px;
+  cursor: ns-resize;
+}
+
+.corner {
+  @extend %handle;
+  z-index: 1001;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: nwse-resize;
+}
+
+.grip {
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--primary-clr);
+  stroke-width: 1;
+  opacity: 0.3;
+}

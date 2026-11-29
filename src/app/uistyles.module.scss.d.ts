@@ -3,10 +3,12 @@
 interface CssExports {
   button: string;
   button_active: string;
+  button_secondary: string;
   closeButton: string;
   header: string;
   settings: string;
   settingsIcon: string;
+  version: string;
   wrapper: string;
 }
 export const cssExports: CssExports;

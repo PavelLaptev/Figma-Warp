@@ -15,6 +15,7 @@ const ControlDot: React.FunctionComponent<Props> = props => {
       {scale => (
         <div
           className={styles.dot_wrapper}
+          data-no-pan
           style={{
             left: `${props.position.x}px`,
             top: `${props.position.y}px`
