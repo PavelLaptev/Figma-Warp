@@ -225,7 +225,6 @@ const App = ({}) => {
               setDarkThemeState(e.target.checked);
             }}
           />
-          <p className={uistyles.version}>v{packageJson.version}</p>
         </section>
         <button
           onClick={applyResults}
@@ -272,6 +271,7 @@ const App = ({}) => {
           }`}
         >
           <UIcontrols />
+          <p className={uistyles.version}>v{packageJson.version}</p>
           <PanZoom ref={panZommRef} zoomScale={scale}>
             <section className={appstyles.view}>
               <div
