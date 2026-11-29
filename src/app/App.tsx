@@ -18,6 +18,7 @@ import ControlDot from "./components/ControlDot";
 import Range from "./components/Range";
 import Toggler from "./components/Toggler";
 import shortid from "shortid";
+import packageJson from "../../package.json";
 
 gsap.registerPlugin(Draggable);
 
@@ -224,6 +225,7 @@ const App = ({}) => {
               setDarkThemeState(e.target.checked);
             }}
           />
+          <p className={uistyles.version}>v{packageJson.version}</p>
         </section>
         <button
           onClick={applyResults}

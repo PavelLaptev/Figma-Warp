@@ -7,6 +7,7 @@ interface CssExports {
   header: string;
   settings: string;
   settingsIcon: string;
+  version: string;
   wrapper: string;
 }
 export const cssExports: CssExports;
