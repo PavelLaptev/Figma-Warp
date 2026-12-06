@@ -1,4 +1,4 @@
-# Figma Image Editor
+# Warp It — Figma plugin
 
 ![Plugin preview](cover.png)
 
